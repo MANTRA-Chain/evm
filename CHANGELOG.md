@@ -13,6 +13,7 @@
 ### BUG FIXES
 
 - Honor `mempool.max-txs` from `app.toml` instead of always forcing it to 0. A negative value there is still read as the old sdk template default and replaced by 0; only `--mempool.max-txs=-1`, as a flag or its environment variable, disables the EVM mempool.
+- [\#1216](https://github.com/cosmos/evm/pull/1216) Fix blocking on mempool event bus unsubscribe.
 
 ## v0.7.5
 
