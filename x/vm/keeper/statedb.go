@@ -172,7 +172,9 @@ func (k *Keeper) SetBalanceWithLocked(ctx sdk.Context, addr common.Address, amou
 	// x/auth has not materialised yet has no stored account;
 	// isModuleAddress consults the table as well as the stored account type.
 	// Any balance write to such a reservation is refused.
-	if k.isModuleAddress(ctx, cosmosAddr) {
+	coin := k.bankWrapper.SpendableCoin(ctx, cosmosAddr, types.GetEVMCoinDenom())
+	isBlockedChange := k.bankWrapper.BlockedAddr(cosmosAddr) && amount.ToBig().Cmp(coin.Amount.BigInt()) != 0
+	if k.isModuleAddress(ctx, cosmosAddr) || isBlockedChange {
 		return errorsmod.Wrapf(errortypes.ErrUnauthorized, "%s is not allowed to receive funds", cosmosAddr)
 	}
 
