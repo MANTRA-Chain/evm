@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/pprof"
+	"strings"
 
 	"github.com/ethereum/go-ethereum/eth/tracers"
 	ethmetricsexp "github.com/ethereum/go-ethereum/metrics/exp"
@@ -102,6 +103,26 @@ func NewDefaultStartOptions(appCreator AppCreator, defaultNodeHome string) Start
 	}
 }
 
+// flagSetByOperator reports whether the flag was given on the command line or
+// as its environment variable. Flags().Changed can't tell: the sdk's
+// PersistentPreRun sets every flag that the config files set.
+func flagSetByOperator(name string) bool {
+	want := "--" + name
+	for _, arg := range os.Args[1:] {
+		if arg == want || strings.HasPrefix(arg, want+"=") {
+			return true
+		}
+	}
+	exe, _ := os.Executable()
+	return os.Getenv(flagEnvVar(filepath.Base(exe), name)) != ""
+}
+
+// flagEnvVar returns the environment variable the sdk reads a flag from:
+// <BINARY>_<FLAG> in upper case, with '.' and '-' as '_'.
+func flagEnvVar(binary, name string) string {
+	return strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(binary + "_" + name))
+}
+
 // StartCmd runs the service passed in, either stand-alone or in-process with
 // CometBFT.
 func StartCmd(opts StartOptions) *cobra.Command {
@@ -145,6 +166,20 @@ which accepts a path for the resulting pprof file.
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			serverCtx := server.GetServerContextFromCmd(cmd)
+
+			// The sdk app.toml template long shipped mempool.max-txs = -1, so
+			// treat a negative value from the config as that stale default and
+			// use 0 (EVM mempool on). Only the flag or its environment variable
+			// can disable the EVM mempool.
+			if !flagSetByOperator(server.FlagMempoolMaxTxs) &&
+				serverCtx.Viper.GetInt(server.FlagMempoolMaxTxs) < 0 {
+				serverCtx.Logger.Info(
+					"overriding stale app.toml mempool.max-txs; pass --mempool.max-txs=-1 to disable the EVM mempool",
+					"config", serverCtx.Viper.GetInt(server.FlagMempoolMaxTxs), "effective", 0,
+				)
+				serverCtx.Viper.Set(server.FlagMempoolMaxTxs, 0)
+			}
+
 			clientCtx, err := client.GetClientQueryContext(cmd)
 			if err != nil {
 				return err
@@ -207,11 +242,7 @@ which accepts a path for the resulting pprof file.
 	cmd.Flags().Uint64(server.FlagMinRetainBlocks, 0, "Minimum block height offset during ABCI commit to prune CometBFT blocks")
 	cmd.Flags().String(srvflags.AppDBBackend, "", "The type of database for application and snapshots databases")
 
-	cmd.Flags().Int(server.FlagMempoolMaxTxs, 0, "The maximum number of transactions in the mempool")
-	// explicitly override the app.toml default value, as normally config file takes precedence over flag defaults
-	if err := cmd.Flags().Set(server.FlagMempoolMaxTxs, "0"); err != nil {
-		panic(err)
-	}
+	cmd.Flags().Int(server.FlagMempoolMaxTxs, 0, "The maximum number of transactions in the app-side mempool; -1 disables the EVM mempool (a -1 in app.toml counts as 0)")
 
 	cmd.Flags().Bool(srvflags.GRPCOnly, false, "Start the node in gRPC query only mode without CometBFT process")
 	cmd.Flags().Bool(srvflags.GRPCEnable, cosmosevmserverconfig.DefaultGRPCEnable, "Define if the gRPC server should be enabled")
