@@ -8,12 +8,15 @@
 
 ### IMPROVEMENTS
 
+- [\#1228](https://github.com/cosmos/evm/pull/1228) Respect `ctx.IsSigverifyTx()` in EVM signature verification, mirroring x/auth to allow applications skip redundant ecrecover for txs the node already verified.
+
 ### FEATURES
 
 ### BUG FIXES
 
 - Honor `mempool.max-txs` from `app.toml` instead of always forcing it to 0. A negative value there is still read as the old sdk template default and replaced by 0; only `--mempool.max-txs=-1`, as a flag or its environment variable, disables the EVM mempool.
 - [\#1216](https://github.com/cosmos/evm/pull/1216) Fix blocking on mempool event bus unsubscribe.
+- [\#1316](https://github.com/cosmos/evm/pull/1316) Set the fee recipient module when building the ante handler so a restarted node doesn't panic on its first EVM tx before any Cosmos tx has run.
 
 ## v0.7.5
 
