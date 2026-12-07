@@ -12,6 +12,8 @@
 
 ### BUG FIXES
 
+- Honor `mempool.max-txs` from `app.toml` instead of always forcing it to 0. A negative value there is still read as the old sdk template default and replaced by 0; only `--mempool.max-txs=-1`, as a flag or its environment variable, disables the EVM mempool.
+
 ## v0.7.5
 
 ### API-BREAKING
