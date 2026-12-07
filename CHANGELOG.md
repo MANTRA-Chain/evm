@@ -26,6 +26,8 @@
 - [\#1392](https://github.com/cosmos/evm/pull/1392) Stop websocket `eth_subscribe` subscriptions (`newHeads`, `logs`, `newPendingTransactions`) from dropping events: start each subscription when it is created rather than when its goroutine first runs, and fix a lost wake-up in `stream.ReadBlocking` that left a subscriber asleep until the next event.
 - [\#1336](https://github.com/cosmos/evm/pull/1336) (state-breaking) Bech32 precompile: `bech32ToHex` rejects addresses that are not 20 bytes instead of truncating them (for example a 32-byte module or ICA address) to an unrelated 20-byte address.
 - [\#1348](https://github.com/cosmos/evm/pull/1348) Return an error instead of panicking when the ICS02 `updateClient` precompile receives an empty client message.
+- [\#1350](https://github.com/cosmos/evm/pull/1350) Fix a data race on the latest block height in the EVM JSON-RPC indexer service.
+- [\#1324](https://github.com/cosmos/evm/pull/1324) Retry blocks the EVM JSON-RPC indexer fails to fetch or index instead of skipping them, and resume after a fetch error instead of stopping until restart.
 
 ## v0.7.5
 
