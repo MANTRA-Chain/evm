@@ -12,6 +12,7 @@
 
 ### BUG FIXES
 
+- [\#1245](https://github.com/cosmos/evm/pull/1245) Refresh the mempool from `PrepareCheckState` every block, not only from the CometBFT block header subscription, which CometBFT cancels when the mempool lags (e.g. during block sync), leaving it checking txs against that block's state. Apps must call `NotifyNewBlockAt` from their `PrepareCheckStater`, as evmd does.
 - Honor `mempool.max-txs` from `app.toml` instead of always forcing it to 0. A negative value there is still read as the old sdk template default and replaced by 0; only `--mempool.max-txs=-1`, as a flag or its environment variable, disables the EVM mempool.
 
 ## v0.8.0
