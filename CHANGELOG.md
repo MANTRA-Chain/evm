@@ -28,6 +28,7 @@
 - [\#1348](https://github.com/cosmos/evm/pull/1348) Return an error instead of panicking when the ICS02 `updateClient` precompile receives an empty client message.
 - [\#1350](https://github.com/cosmos/evm/pull/1350) Fix a data race on the latest block height in the EVM JSON-RPC indexer service.
 - [\#1324](https://github.com/cosmos/evm/pull/1324) Retry blocks the EVM JSON-RPC indexer fails to fetch or index instead of skipping them, and resume after a fetch error instead of stopping until restart.
+- [\#1245](https://github.com/cosmos/evm/pull/1245) Refresh the mempool from `PrepareCheckState` every block, not only from the CometBFT block header subscription, which CometBFT cancels when the mempool lags (e.g. during block sync), leaving it checking txs against that block's state. Apps must call `NotifyNewBlockAt` from their `PrepareCheckStater`, as evmd does.
 
 ## v0.7.5
 
