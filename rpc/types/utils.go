@@ -32,6 +32,13 @@ import (
 // The tx fee is deducted in ante handler, so it shouldn't be ignored in JSON-RPC API.
 const ExceedBlockGasLimitError = "out of gas in location: block gas meter; gasWanted:"
 
+// StateDBCommitError defines the error message when commit after executing EVM transaction, for example
+// transfer native token to a distribution module account 0x93354845030274cD4bf1686Abd60AB28EC52e1a7 using an evm type transaction
+// note: the transfer amount cannot be set to 0, otherwise this problem will not be triggered
+//
+// Deprecated: StateDB commit failures no longer count as expected failures in TxSucessOrExpectedFailure.
+const StateDBCommitError = "failed to commit stateDB"
+
 // RawTxToEthTx returns a evm MsgEthereum transaction from raw tx bytes.
 func RawTxToEthTx(clientCtx client.Context, txBz cmttypes.Tx) ([]*evmtypes.MsgEthereumTx, error) {
 	tx, err := clientCtx.TxConfig.TxDecoder()(txBz)
@@ -341,6 +348,13 @@ func CheckTxFee(gasPrice *big.Int, gas uint64, minCap float64) error {
 // TxExceedBlockGasLimit returns true if the tx exceeds block gas limit.
 func TxExceedBlockGasLimit(res *abci.ExecTxResult) bool {
 	return strings.Contains(res.Log, ExceedBlockGasLimitError)
+}
+
+// TxStateDBCommitError returns true if the evm tx commit error.
+//
+// Deprecated: StateDB commit failures no longer count as expected failures in TxSucessOrExpectedFailure.
+func TxStateDBCommitError(res *abci.ExecTxResult) bool {
+	return strings.Contains(res.Log, StateDBCommitError)
 }
 
 // TxSucessOrExpectedFailure returns true if the transaction was successful

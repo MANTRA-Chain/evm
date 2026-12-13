@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"errors"
+	"math"
 	"math/big"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -24,6 +25,23 @@ var _ statedb.Keeper = &Keeper{}
 // ----------------------------------------------------------------------------
 // StateDB Keeper implementation
 // ----------------------------------------------------------------------------
+
+// isModuleAddress reports whether addr is reserved for a module account:
+// either its name is in the module permission table (which x/auth
+// materialises lazily, so there may be no stored account yet) or the
+// stored account is a module account.
+func (k *Keeper) isModuleAddress(ctx sdk.Context, addr sdk.AccAddress) bool {
+	for _, perms := range k.accountKeeper.GetModulePermissions() {
+		if perms.GetAddress().Equals(addr) {
+			return true
+		}
+	}
+	if acct := k.accountKeeper.GetAccount(ctx, addr); acct != nil {
+		_, isModule := acct.(sdk.ModuleAccountI)
+		return isModule
+	}
+	return false
+}
 
 // GetAccount returns nil if account is not exist
 func (k *Keeper) GetAccount(ctx sdk.Context, addr common.Address) *statedb.Account {
@@ -150,14 +168,14 @@ func (k *Keeper) SetBalanceWithLocked(ctx sdk.Context, addr common.Address, amou
 	}
 	cosmosAddr := sdk.AccAddress(addr.Bytes())
 
-	isModule := false
-	if acct := k.accountKeeper.GetAccount(ctx, cosmosAddr); acct != nil {
-		_, isModule = acct.(sdk.ModuleAccountI)
-	}
+	// A module address reserved by name in the module permission table that
+	// x/auth has not materialised yet has no stored account;
+	// isModuleAddress consults the table as well as the stored account type.
+	// Any balance write to such a reservation is refused.
 	coin := k.bankWrapper.SpendableCoin(ctx, cosmosAddr, types.GetEVMCoinDenom())
 	isBlockedChange := k.bankWrapper.BlockedAddr(cosmosAddr) && amount.ToBig().Cmp(coin.Amount.BigInt()) != 0
-	if isModule || isBlockedChange {
-		return errorsmod.Wrapf(errortypes.ErrUnauthorized, "%s is not allowed to receive funds", cosmosAddr.String())
+	if k.isModuleAddress(ctx, cosmosAddr) || isBlockedChange {
+		return errorsmod.Wrapf(errortypes.ErrUnauthorized, "%s is not allowed to receive funds", cosmosAddr)
 	}
 
 	// Reconstruct the target bank balance as spendable + locked snapshot,
@@ -184,6 +202,15 @@ func (k *Keeper) SetBalanceWithLocked(ctx sdk.Context, addr common.Address, amou
 
 // SetAccount updates nonce/balance/codeHash together.
 func (k *Keeper) SetAccount(ctx sdk.Context, addr common.Address, account statedb.Account) error {
+	// Refuse EVM-initiated account creation or updates on a module-reserved
+	// address before anything is persisted. BlockedAddr is not checked here:
+	// it also lists every precompile, and a precompile gets its account on its
+	// first call.
+	cosmosAddr := sdk.AccAddress(addr.Bytes())
+	if k.isModuleAddress(ctx, cosmosAddr) {
+		return errorsmod.Wrapf(errortypes.ErrUnauthorized, "%s is not allowed to receive funds", cosmosAddr)
+	}
+
 	// update account
 	acct := k.accountKeeper.GetAccount(ctx, addr.Bytes())
 	if acct == nil {
@@ -288,6 +315,36 @@ func (k *Keeper) DeleteCode(ctx sdk.Context, codeHash []byte) {
 	)
 }
 
+// hasStakingPositions reports whether the account has any staking positions:
+// delegations, redelegations or unbonding delegations.
+func (k *Keeper) hasStakingPositions(ctx sdk.Context, cosmosAddr sdk.AccAddress) (bool, error) {
+	delegations, err := k.stakingKeeper.GetAllDelegatorDelegations(ctx, cosmosAddr)
+	if err != nil {
+		return false, errorsmod.Wrapf(err, "failed to get delegations for account %s", cosmosAddr)
+	}
+	if len(delegations) > 0 {
+		return true, nil
+	}
+
+	redelegations, err := k.stakingKeeper.GetRedelegations(ctx, cosmosAddr, math.MaxUint16)
+	if err != nil {
+		return false, errorsmod.Wrapf(err, "failed to get redelegations for account %s", cosmosAddr)
+	}
+	if len(redelegations) > 0 {
+		return true, nil
+	}
+
+	unbondingDelegations, err := k.stakingKeeper.GetAllUnbondingDelegations(ctx, cosmosAddr)
+	if err != nil {
+		return false, errorsmod.Wrapf(err, "failed to get unbonding delegations for account %s", cosmosAddr)
+	}
+	if len(unbondingDelegations) > 0 {
+		return true, nil
+	}
+
+	return false, nil
+}
+
 // DeleteAccount handles contract's suicide call:
 // - clear balance
 // - remove code
@@ -304,6 +361,16 @@ func (k *Keeper) DeleteAccount(ctx sdk.Context, addr common.Address) error {
 	// NOTE: only Ethereum contracts can be self-destructed
 	if !k.IsContract(ctx, addr) {
 		return errors.New("only smart contracts can be self-destructed")
+	}
+
+	// Reject deleting an account that has open staking positions.
+	hasPositions, err := k.hasStakingPositions(ctx, cosmosAddr)
+	if err != nil {
+		return err
+	}
+	if hasPositions {
+		return errorsmod.Wrapf(errors.New("cannot self-destruct an account with staking positions"),
+			"account %s has delegations, redelegations or unbonding delegations", cosmosAddr)
 	}
 
 	// set account to a base account to set the whole balance as spendable

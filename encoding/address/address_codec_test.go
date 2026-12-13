@@ -153,8 +153,8 @@ func TestBytesToString(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			in := tc.input()
-			got, err := cdc.BytesToString(in)
+			input := tc.input()
+			got, err := cdc.BytesToString(input)
 			if tc.expErr == nil {
 				require.NoError(t, err)
 				require.Equal(t, tc.expRes, got)
