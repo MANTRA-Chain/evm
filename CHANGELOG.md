@@ -9,6 +9,7 @@
 ### IMPROVEMENTS
 
 - [\#1228](https://github.com/cosmos/evm/pull/1228) Respect `ctx.IsSigverifyTx()` in EVM signature verification, mirroring x/auth to allow applications skip redundant ecrecover for txs the node already verified.
+- [\#1405](https://github.com/cosmos/evm/pull/1405) Skip second sender recovery per EVM transaction in `ApplyTransaction`, passing the already recovered `msg.From` to `PostTxProcessing` hooks.
 
 ### FEATURES
 
