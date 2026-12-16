@@ -18,6 +18,7 @@ import (
 	"github.com/holiman/uint256"
 	"github.com/stretchr/testify/require"
 
+	"github.com/cosmos/evm/precompiles/bank"
 	"github.com/cosmos/evm/server"
 	"github.com/cosmos/evm/server/config"
 	testconstants "github.com/cosmos/evm/testutil/constants"
@@ -33,6 +34,7 @@ import (
 
 	sdkmath "cosmossdk.io/math"
 
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	vestingtypes "github.com/cosmos/cosmos-sdk/x/auth/vesting/types"
@@ -2282,6 +2284,40 @@ func (s *KeeperTestSuite) TestEthCall() {
 			s.Require().NoError(err)
 		})
 	}
+}
+
+// TestEthCallNativePrecompileGas checks that eth_call runs a native precompile
+// with the gas eth_estimateGas returns for it: KV gas charged to the query
+// context must not count against the call.
+func (s *KeeperTestSuite) TestEthCallNativePrecompileGas() {
+	s.SetupTest()
+
+	sender := s.Keyring.GetAddr(0)
+	precompile := common.HexToAddress(types.BankPrecompileAddress)
+	input, err := bank.ABI.Pack(bank.BalancesMethod, sender)
+	s.Require().NoError(err)
+
+	callArgs := types.TransactionArgs{From: &sender, To: &precompile, Data: (*hexutil.Bytes)(&input)}
+	newReq := func() *types.EthCallRequest {
+		args, err := json.Marshal(&callArgs)
+		s.Require().NoError(err)
+		return &types.EthCallRequest{
+			Args:            args,
+			GasCap:          config.DefaultGasCap,
+			ProposerAddress: s.Network.GetContext().BlockHeader().ProposerAddress,
+		}
+	}
+
+	estimate, err := s.Network.GetEvmClient().EstimateGas(s.Network.GetContext(), newReq())
+	s.Require().NoError(err)
+
+	// like a node's query context: uncommitted, with an unused gas meter
+	ctx, _ := s.Network.GetContext().CacheContext()
+	ctx = ctx.WithGasMeter(storetypes.NewInfiniteGasMeter())
+	callArgs.Gas = (*hexutil.Uint64)(&estimate.Gas)
+	res, err := s.Network.App.GetEVMKeeper().EthCall(ctx, newReq())
+	s.Require().NoError(err)
+	s.Require().Empty(res.VmError)
 }
 
 func (s *KeeperTestSuite) TestBalance() {

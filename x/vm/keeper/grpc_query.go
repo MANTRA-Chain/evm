@@ -256,7 +256,9 @@ func (k Keeper) EthCall(c context.Context, req *types.EthCallRequest) (_ *types.
 		return nil, status.Error(codes.InvalidArgument, "empty request")
 	}
 
-	ctx := sdk.UnwrapSDKContext(c)
+	// Charge KV gas as deliverTx does (not at all), so a call into a native
+	// precompile doesn't report more gas than the tx would use.
+	ctx := evmante.BuildEvmExecutionCtx(sdk.UnwrapSDKContext(c))
 	ctx, span := ctx.StartSpan(tracer, "EthCall", trace.WithAttributes(attribute.String("proposer", req.ProposerAddress.String())))
 	defer func() { evmtrace.EndSpanErr(span, err) }()
 

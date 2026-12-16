@@ -69,10 +69,15 @@ func (app *EVMD) configureEVMMempool(appOpts servertypes.AppOptions, logger log.
 
 	app.SetMempool(mempool)
 
-	app.SetPrepareCheckStater(func(_ sdk.Context) {
-		if !mempool.HasEventBus() {
-			mempool.NotifyNewBlock()
-		}
+	app.SetPrepareCheckStater(func(ctx sdk.Context) {
+		// Notify from Commit every block. This is the primary driver: it runs
+		// before CometBFT publishes the block's header event, so the event bus
+		// goroutine's notification for the same height is the one skipped.
+		// That goroutine is only a fallback; it exits silently if CometBFT
+		// cancels the subscription, and both the pinned query context and the
+		// tx pool's statedb would then outlive their IAVL version once pruning
+		// passes it.
+		mempool.NotifyNewBlockAt(ctx.BlockHeight())
 	})
 
 	return nil
