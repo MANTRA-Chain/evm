@@ -6,6 +6,8 @@
 
 ### API-BREAKING
 
+- [\#1418](https://github.com/cosmos/evm/pull/1418) Add `GetRotationLockedConsAddr` to the `x/vm` `StakingKeeper` interface.
+
 ### IMPROVEMENTS
 
 ### FEATURES
@@ -19,6 +21,7 @@
 - [\#1405](https://github.com/cosmos/evm/pull/1405) Skip second sender recovery per EVM transaction in `ApplyTransaction`, passing the already recovered `msg.From` to `PostTxProcessing` hooks.
 - [\#1414](https://github.com/cosmos/evm/pull/1414) `keys add` uses the app's keyring options, also with `--dry-run`, instead of always `eth_secp256k1`.
 - [\#1416](https://github.com/cosmos/evm/pull/1416) `eth_sign` and `eth_signTypedData` reject non-Ethereum keys, such as cosmos `secp256k1` or ML-DSA-65, instead of panicking or returning a corrupted signature.
+- [\#1418](https://github.com/cosmos/evm/pull/1418) (state-breaking) Resolve the block proposer through the pending rotation when a validator's new consensus key proposes the block that applies it, instead of failing every EVM transaction in that block.
 - [\#1422](https://github.com/cosmos/evm/pull/1422) Keep the existing key when `keys add` fails to overwrite it.
 
 ## v0.8.0
