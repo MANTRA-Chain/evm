@@ -13,7 +13,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	cryptohd "github.com/cosmos/evm/crypto/hd"
 	evmkeyring "github.com/cosmos/evm/crypto/keyring"
 	bip39 "github.com/cosmos/go-bip39"
 	ledger "github.com/cosmos/ledger-cosmos-go"
@@ -89,9 +88,22 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 		return err
 	}
 
+	// ml_dsa_65 keys derive with PQHD, on a path apart from the BIP44 one of
+	// secp256k1 keys
+	pqhd := algo.Name() == hd.MlDsa65Type
+	if pqhd {
+		algo = hd.MlDsa65BIP85
+	}
+
+	// an existing key is deleted only right before its replacement is saved,
+	// so that a failed add keeps it
+	replaceExisting := func() error { return nil }
 	if dryRun, _ := cmd.Flags().GetBool(flags.FlagDryRun); dryRun {
-		// use in memory keybase
-		kb = keyring.NewInMemory(ctx.Codec, cryptohd.EthSecp256k1Option())
+		// use an in-memory keybase with the same algorithms
+		kb = keyring.NewInMemory(ctx.Codec, func(options *keyring.Options) {
+			options.SupportedAlgos = keyringAlgos
+			options.SupportedAlgosLedger = ledgerAlgos
+		})
 	} else {
 		_, err = kb.Key(name)
 		if err == nil {
@@ -105,10 +117,7 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 				return fmt.Errorf("key overwrite confirmation for %q aborted", name)
 			}
 
-			err2 = kb.Delete(name)
-			if err2 != nil {
-				return err2
-			}
+			replaceExisting = func() error { return kb.Delete(name) }
 		}
 
 		multisigKeys, _ := cmd.Flags().GetStringSlice(flagMultisig)
@@ -120,6 +129,9 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 			}
 
 			for i, keyname := range multisigKeys {
+				if keyname == name {
+					return fmt.Errorf("multisig key %s cannot include the key it replaces", name)
+				}
 				k, err := kb.Key(keyname)
 				if err != nil {
 					return err
@@ -139,6 +151,9 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 			}
 
 			pk := multisig.NewLegacyAminoPubKey(multisigThreshold, pks)
+			if err := replaceExisting(); err != nil {
+				return err
+			}
 			k, err := kb.SaveMultisig(name, pk)
 			if err != nil {
 				return err
@@ -155,6 +170,9 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 			return err
 		}
 
+		if err := replaceExisting(); err != nil {
+			return err
+		}
 		k, err := kb.SaveOfflineKey(name, pk)
 		if err != nil {
 			return err
@@ -169,7 +187,14 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 	hdPath, _ := cmd.Flags().GetString(flagHDPath)
 
 	if len(hdPath) == 0 {
-		hdPath = hd.CreateHDPath(coinType, account, index).String()
+		if pqhd {
+			hdPath, err = hd.CreateMlDsa65BIP85Path(coinType, account, index)
+			if err != nil {
+				return err
+			}
+		} else {
+			hdPath = hd.CreateHDPath(coinType, account, index).String()
+		}
 	} else if useLedger {
 		return errors.New("cannot set custom bip32 path with ledger")
 	}
@@ -207,6 +232,9 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 					"unsupported coin type %d for Ledger. Supported coin types: 60 (Ethereum app), 118 (Cosmos app)", coinType,
 				)
 			}
+		}
+		if err := replaceExisting(); err != nil {
+			return err
 		}
 		// use the provided algo to save the ledger key
 		k, err := kb.SaveLedgerKey(name, algo, bech32PrefixAccAddr, coinType, account, index)
@@ -289,6 +317,20 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 				return errors.New("passphrases don't match")
 			}
 		}
+	}
+
+	// check the new key before replacing the existing one
+	derivedPriv, err := algo.Derive()(mnemonic, bip39Passphrase, hdPath)
+	if err != nil {
+		return err
+	}
+	address := sdk.AccAddress(algo.Generate()(derivedPriv).PubKey().Address())
+	clear(derivedPriv)
+	if existing, err := kb.KeyByAddress(address); err == nil && existing.Name != name {
+		return keyring.ErrDuplicatedAddress
+	}
+	if err := replaceExisting(); err != nil {
+		return err
 	}
 
 	k, err := kb.NewAccount(name, mnemonic, bip39Passphrase, hdPath, algo)

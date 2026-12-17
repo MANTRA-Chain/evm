@@ -6,11 +6,23 @@
 
 ### API-BREAKING
 
+- [\#1418](https://github.com/cosmos/evm/pull/1418) Add `GetRotationLockedConsAddr` to the `x/vm` `StakingKeeper` interface.
+
 ### IMPROVEMENTS
 
 ### FEATURES
 
+- `keys add` derives `ml_dsa_65` keys with PQHD ([cosmos/cosmos-sdk#26872](https://github.com/cosmos/cosmos-sdk/pull/26872)), on `m/83696968'/505153'/coin_type'/201'/account'/index'`.
+
 ### BUG FIXES
+
+- [\#1245](https://github.com/cosmos/evm/pull/1245) Refresh the mempool from `PrepareCheckState` every block, not only from the CometBFT block header subscription, which CometBFT cancels when the mempool lags (e.g. during block sync), leaving it checking txs against that block's state. Apps must call `NotifyNewBlockAt` from their `PrepareCheckStater`, as evmd does.
+- Honor `mempool.max-txs` from `app.toml` instead of always forcing it to 0. A negative value there is still read as the old sdk template default and replaced by 0; only `--mempool.max-txs=-1`, as a flag or its environment variable, disables the EVM mempool.
+- [\#1405](https://github.com/cosmos/evm/pull/1405) Skip second sender recovery per EVM transaction in `ApplyTransaction`, passing the already recovered `msg.From` to `PostTxProcessing` hooks.
+- [\#1414](https://github.com/cosmos/evm/pull/1414) `keys add` uses the app's keyring options, also with `--dry-run`, instead of always `eth_secp256k1`.
+- [\#1416](https://github.com/cosmos/evm/pull/1416) `eth_sign` and `eth_signTypedData` reject non-Ethereum keys, such as cosmos `secp256k1` or ML-DSA-65, instead of panicking or returning a corrupted signature.
+- [\#1418](https://github.com/cosmos/evm/pull/1418) (state-breaking) Resolve the block proposer through the pending rotation when a validator's new consensus key proposes the block that applies it, instead of failing every EVM transaction in that block.
+- [\#1422](https://github.com/cosmos/evm/pull/1422) Keep the existing key when `keys add` fails to overwrite it.
 
 ## v0.8.0
 
