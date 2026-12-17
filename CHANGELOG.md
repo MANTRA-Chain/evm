@@ -10,6 +10,8 @@
 
 ### FEATURES
 
+- `keys add` derives `ml_dsa_65` keys with PQHD ([cosmos/cosmos-sdk#26872](https://github.com/cosmos/cosmos-sdk/pull/26872)), on `m/83696968'/505153'/coin_type'/201'/account'/index'`.
+
 ### BUG FIXES
 
 - [\#1245](https://github.com/cosmos/evm/pull/1245) Refresh the mempool from `PrepareCheckState` every block, not only from the CometBFT block header subscription, which CometBFT cancels when the mempool lags (e.g. during block sync), leaving it checking txs against that block's state. Apps must call `NotifyNewBlockAt` from their `PrepareCheckStater`, as evmd does.

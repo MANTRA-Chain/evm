@@ -88,6 +88,13 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 		return err
 	}
 
+	// ml_dsa_65 keys derive with PQHD, on a path apart from the BIP44 one of
+	// secp256k1 keys
+	pqhd := algo.Name() == hd.MlDsa65Type
+	if pqhd {
+		algo = hd.MlDsa65BIP85
+	}
+
 	if dryRun, _ := cmd.Flags().GetBool(flags.FlagDryRun); dryRun {
 		// use an in-memory keybase with the same algorithms
 		kb = keyring.NewInMemory(ctx.Codec, func(options *keyring.Options) {
@@ -171,7 +178,14 @@ func RunAddCmd(ctx client.Context, cmd *cobra.Command, args []string, inBuf *buf
 	hdPath, _ := cmd.Flags().GetString(flagHDPath)
 
 	if len(hdPath) == 0 {
-		hdPath = hd.CreateHDPath(coinType, account, index).String()
+		if pqhd {
+			hdPath, err = hd.CreateMlDsa65BIP85Path(coinType, account, index)
+			if err != nil {
+				return err
+			}
+		} else {
+			hdPath = hd.CreateHDPath(coinType, account, index).String()
+		}
 	} else if useLedger {
 		return errors.New("cannot set custom bip32 path with ledger")
 	}
