@@ -16,6 +16,7 @@
 - Honor `mempool.max-txs` from `app.toml` instead of always forcing it to 0. A negative value there is still read as the old sdk template default and replaced by 0; only `--mempool.max-txs=-1`, as a flag or its environment variable, disables the EVM mempool.
 - [\#1405](https://github.com/cosmos/evm/pull/1405) Skip second sender recovery per EVM transaction in `ApplyTransaction`, passing the already recovered `msg.From` to `PostTxProcessing` hooks.
 - [\#1414](https://github.com/cosmos/evm/pull/1414) `keys add` uses the app's keyring options, also with `--dry-run`, instead of always `eth_secp256k1`.
+- [\#1416](https://github.com/cosmos/evm/pull/1416) `eth_sign` and `eth_signTypedData` reject non-Ethereum keys, such as cosmos `secp256k1` or ML-DSA-65, instead of panicking or returning a corrupted signature.
 
 ## v0.8.0
 
